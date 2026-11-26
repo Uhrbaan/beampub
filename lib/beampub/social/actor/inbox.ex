@@ -16,11 +16,17 @@ defmodule BeamPub.Social.Actor.Inbox do
 
     state
     |> record_inbox(follow)
-    |> Map.update!(:followers, &MapSet.put(&1, followee))
+    # only add follower to followers once he accepted.
   end
 
   def handle(%Create{} = create, state), do: record_inbox(state, create)
-  def handle(%Accept{} = accept, state), do: record_inbox(state, accept)
+
+  def handle(%Accept{object: %Follow{actor: follower}} = accept, state) do
+    IO.puts("#{follower} accepted follow request. Adding to followers.")
+    state
+    |> record_inbox(accept)
+    |> Map.update!(:followers, &MapSet.put(&1, follower))
+  end
 
   # Private helpers
   defp record_inbox(state, activity), do: %{state | inbox: [activity | state.inbox]}
