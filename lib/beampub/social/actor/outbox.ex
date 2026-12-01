@@ -4,11 +4,9 @@ defmodule BeamPub.Social.Actor.Outbox do
   alias BeamPub.Social.Actor
 
   def handle({:follow, target}, state) do
-    me = state.username
-
     activity = %Follow{
       id: "follow-#{System.unique_integer([:positive])}",
-      actor: me,
+      actor: state.username,
       object: target
     }
 
@@ -19,6 +17,7 @@ defmodule BeamPub.Social.Actor.Outbox do
   end
 
   def handle({:publish, content}, state) do
+    IO.puts("#{state.username} posts #{content} to its followers")
     note = %Note{
       id: "note-#{System.unique_integer([:positive])}",
       attributed_to: state.username,

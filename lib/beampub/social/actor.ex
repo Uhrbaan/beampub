@@ -43,6 +43,10 @@ defmodule BeamPub.Social.Actor do
     GenServer.call(Actor.via(actor), :get_inbox)
   end
 
+  def get_state(actor) do
+    GenServer.call(Actor.via(actor), :get_state)
+  end
+
   ### Server Callbacks ###
 
   @impl true
@@ -54,6 +58,13 @@ defmodule BeamPub.Social.Actor do
   def handle_cast({:outbox, action}, state) do
     IO.puts("📤 [#{state.username} -> OUTBOX] Action : #{inspect(action)}")
     new_state = Outbox.handle(action, state)
+
+    Phoenix.PubSub.broadcast(
+      BeamPub.PubSub,
+      "timeline:#{state.username}",
+      {:state_updated, new_state}
+    )
+
     {:noreply, new_state}
   end
 
@@ -68,11 +79,17 @@ defmodule BeamPub.Social.Actor do
       {:inbox_updated, new_state.inbox}
     )
 
+    Phoenix.PubSub.broadcast(
+      BeamPub.PubSub,
+      "timeline:#{state.username}",
+      {:state_updated, new_state}
+    )
+
     {:noreply, new_state}
   end
 
   @impl true
-  def handle_call(:get_inbox, _from, state) do
-    {:reply, state.inbox, state}
+  def handle_call(:get_state, _from, state) do
+    {:reply, state, state}
   end
 end
