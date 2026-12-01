@@ -1,5 +1,5 @@
 defmodule BeamPub.Social.Actor.Outbox do
-  alias BeamPub.ActivityPub.Activities.{Create, Follow}
+  alias BeamPub.ActivityPub.Activities.{Create, Follow, Like}
   alias BeamPub.ActivityPub.Objects.Note
   alias BeamPub.Social.{Actor, Directory}
 
@@ -36,5 +36,19 @@ defmodule BeamPub.Social.Actor.Outbox do
     end)
 
     %{state | outbox: [activity | state.outbox]}
+  end
+
+  def handle({:like, object}, state) do
+    # Create Like activity
+    like = %Like{
+      id: "like-#{System.unique_integer([:positive])}",
+      actor: state.username,
+      object: object
+    }
+
+    Directory.cast(object.attributed_to, {:inbox, like})
+
+    # Add Liked object to the liked list of the current actor.
+    %{state | liked: [object.id | state.liked]}
   end
 end

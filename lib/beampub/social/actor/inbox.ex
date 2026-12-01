@@ -1,5 +1,5 @@
 defmodule BeamPub.Social.Actor.Inbox do
-  alias BeamPub.ActivityPub.Activities.{Accept, Create, Follow}
+  alias BeamPub.ActivityPub.Activities.{Accept, Create, Follow, Like}
   alias BeamPub.Social.{Directory}
 
   # Public entry point called by BeamPub.Social.Actor
@@ -27,6 +27,12 @@ defmodule BeamPub.Social.Actor.Inbox do
     state
     |> record_inbox(accept)
     |> Map.update!(:following, &MapSet.put(&1, followee))
+  end
+
+  def handle(%Like{actor: liker, object: note} = like, state) do
+    IO.puts("#{liker} liked #{state.username}'s note: #{note.id}")
+
+    record_inbox(state, like)
   end
 
   # Private helpers

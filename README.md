@@ -114,11 +114,48 @@ iex -S mix phx.server
 and then inside of the iex env, you can start two actors manually and send messages between them (notice that the actor that displays on the website is alice):
 
 ```ex
-alias BeamPub.Social.Actor
-
-Actor.start_link("alice")
-Actor.start_link("bob")
-
-Actor.follow("alice", "bob")
-Actor.publish("bob", "Hello Alice! Live from iex!")
+iex(1)> alias BeamPub.Social.Actor
+BeamPub.Social.Actor
+iex(2)> alias BeamPub.ActivityPub.Activities.Create
+BeamPub.ActivityPub.Activities.Create
+iex(3)> Actor.follow("alice", "bob")
+:ok
+📤 [alice -> OUTBOX] Action : {:follow, "bob"}
+📥 [INBOX -> bob] Activité reçue : BeamPub.ActivityPub.Activities.Follow
+bob received follow request from alice.
+📥 [INBOX -> alice] Activité reçue : BeamPub.ActivityPub.Activities.Accept
+alice's follow request to bob was accepted.
+iex(4)> Actor.publish("bob", "Testing likes!")
+📤 [bob -> OUTBOX] Action : {:publish, "Testing likes!"}
+:ok
+bob posts Testing likes! to its followers
+📥 [INBOX -> alice] Activité reçue : BeamPub.ActivityPub.Activities.Create
+iex(5)> [%Create{object: note} | _] = Actor.get_inbox("alice")
+[
+  %BeamPub.ActivityPub.Activities.Create{
+    id: "activity-78",
+    actor: "bob",
+    object: %BeamPub.ActivityPub.Objects.Note{
+      id: "note-14",
+      attributed_to: "bob",
+      content: "Testing likes!",
+      published: ~U[2026-12-01 15:22:53.772739Z],
+      likes: 0
+    }
+  },
+  %BeamPub.ActivityPub.Activities.Accept{
+    id: "accept-73",
+    actor: "bob",
+    object: %BeamPub.ActivityPub.Activities.Follow{
+      id: "follow-9",
+      actor: "alice",
+      object: "bob"
+    }
+  }
+]
+iex(6)> Actor.like("alice", note)
+:ok
+📤 [alice -> OUTBOX] Action : {:like, %BeamPub.ActivityPub.Objects.Note{id: "note-14", attributed_to: "bob", content: "Testing likes!", published: ~U[2026-12-01 15:22:53.772739Z], likes: 0}}
+📥 [INBOX -> bob] Activité reçue : BeamPub.ActivityPub.Activities.Like
+alice liked bob's note: note-14
 ```
