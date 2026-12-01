@@ -1,6 +1,6 @@
 defmodule BeamPub.Social.Actor.Inbox do
   alias BeamPub.ActivityPub.Activities.{Accept, Create, Follow}
-  alias BeamPub.Social.Actor
+  alias BeamPub.Social.{Directory}
 
   # Public entry point called by BeamPub.Social.Actor
   def handle(%Follow{actor: follower} = follow, state) do
@@ -12,7 +12,7 @@ defmodule BeamPub.Social.Actor.Inbox do
       object: follow
     }
 
-    GenServer.cast(Actor.via(follower), {:inbox, accept})
+    Directory.cast(follower, {:inbox, accept})
 
     state
     |> record_inbox(follow)

@@ -1,7 +1,7 @@
 defmodule BeamPub.Social.Actor.Outbox do
   alias BeamPub.ActivityPub.Activities.{Create, Follow}
   alias BeamPub.ActivityPub.Objects.Note
-  alias BeamPub.Social.Actor
+  alias BeamPub.Social.{Actor, Directory}
 
   def handle({:follow, target}, state) do
     activity = %Follow{
@@ -10,7 +10,7 @@ defmodule BeamPub.Social.Actor.Outbox do
       object: target
     }
 
-    GenServer.cast(Actor.via(target), {:inbox, activity})
+    Directory.cast(target, {:inbox, activity})
 
     # FIXME: right now followee does not wait for an accept response before adding the follower
     %{state | outbox: [activity | state.outbox], following: MapSet.put(state.following, target)}
@@ -32,7 +32,7 @@ defmodule BeamPub.Social.Actor.Outbox do
     }
 
     Enum.each(state.followers, fn follower ->
-      GenServer.cast(Actor.via(follower), {:inbox, activity})
+      Directory.cast(follower, {:inbox, activity})
     end)
 
     %{state | outbox: [activity | state.outbox]}

@@ -8,7 +8,7 @@ defmodule BeamPub.Social.Actor do
   use GenServer
 
   alias BeamPub.Social.Actor.{Inbox, Outbox}
-  alias BeamPub.Social.Actor
+  alias BeamPub.Social.{Actor, Directory}
 
   defstruct [
     :username,
@@ -31,20 +31,20 @@ defmodule BeamPub.Social.Actor do
 
   # Bob (follower) initie un suivi vers Alice (followee) via son propre Outbox
   def follow(follower, followee) do
-    GenServer.cast(Actor.via(follower), {:outbox, {:follow, followee}})
+    Directory.cast(follower, {:outbox, {:follow, followee}})
   end
 
   # actor_pid publie un contenu via son Outbox
   def publish(actor, content) do
-    GenServer.cast(Actor.via(actor), {:outbox, {:publish, content}})
+    Directory.cast(actor, {:outbox, {:publish, content}})
   end
 
   def get_inbox(actor) do
-    GenServer.call(Actor.via(actor), :get_inbox)
+    Directory.call(actor, :get_inbox)
   end
 
   def get_state(actor) do
-    GenServer.call(Actor.via(actor), :get_state)
+    Directory.call(actor, :get_state)
   end
 
   ### Server Callbacks ###
@@ -91,5 +91,10 @@ defmodule BeamPub.Social.Actor do
   @impl true
   def handle_call(:get_state, _from, state) do
     {:reply, state, state}
+  end
+
+  @impl true
+  def handle_call(:get_inbox, _from, state) do
+    {:reply, state.inbox, state}
   end
 end
