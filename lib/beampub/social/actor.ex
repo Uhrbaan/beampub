@@ -16,7 +16,8 @@ defmodule BeamPub.Social.Actor do
     outbox: [],
     followers: MapSet.new(),
     following: MapSet.new(),
-    liked: MapSet.new()
+    liked: MapSet.new(),
+    announced: MapSet.new()
   ]
 
   ### API ###
@@ -42,6 +43,10 @@ defmodule BeamPub.Social.Actor do
 
   def like(actor, object) do
     Directory.cast(actor, {:outbox, {:like, object}})
+  end
+
+  def announce(actor, object) do
+    Directory.cast(actor, {:outbox, {:announce, object}})
   end
 
   def get_inbox(actor) do

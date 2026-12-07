@@ -1,5 +1,5 @@
 defmodule BeamPub.Social.Actor.Inbox do
-  alias BeamPub.ActivityPub.Activities.{Accept, Create, Follow, Like}
+  alias BeamPub.ActivityPub.Activities.{Accept, Announce, Create, Follow, Like}
   alias BeamPub.Social.{Directory}
 
   # Public entry point called by BeamPub.Social.Actor
@@ -33,6 +33,11 @@ defmodule BeamPub.Social.Actor.Inbox do
     IO.puts("#{liker} liked #{state.username}'s note: #{note.id}")
 
     record_inbox(state, like)
+  end
+
+  def handle(%Announce{actor: booster, object: note} = announce, state) do
+    IO.puts("#{booster} announced note #{note.id} to #{state.username}")
+    record_inbox(state, announce)
   end
 
   # Private helpers

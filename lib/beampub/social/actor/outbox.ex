@@ -1,5 +1,5 @@
 defmodule BeamPub.Social.Actor.Outbox do
-  alias BeamPub.ActivityPub.Activities.{Create, Follow, Like}
+  alias BeamPub.ActivityPub.Activities.{Announce, Create, Follow, Like}
   alias BeamPub.ActivityPub.Objects.Note
   alias BeamPub.Social.{Actor, Directory}
 
@@ -50,5 +50,25 @@ defmodule BeamPub.Social.Actor.Outbox do
 
     # Add Liked object to the liked list of the current actor.
     %{state | liked: MapSet.put(state.liked, object.id)}
+  end
+
+  def handle({:announce, object}, state) do
+    IO.puts("#{state.username} announces note #{object.id} to its followers")
+
+    activity = %Announce{
+      id: "announce-#{System.unique_integer([:positive])}",
+      actor: state.username,
+      object: object
+    }
+
+    Enum.each(state.followers, fn follower ->
+      Directory.cast(follower, {:inbox, activity})
+    end)
+
+    %{
+      state
+      | outbox: [activity | state.outbox],
+        announced: MapSet.put(state.announced, object.id)
+    }
   end
 end
