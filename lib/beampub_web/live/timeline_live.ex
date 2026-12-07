@@ -2,7 +2,7 @@ defmodule BeamPubWeb.TimelineLive do
   use BeamPubWeb, :live_view
 
   alias BeamPub.Social.Actor
-  alias BeamPub.ActivityPub.Activities.Create
+  alias BeamPub.ActivityPub.Activities.{Create, Like}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -88,6 +88,21 @@ defmodule BeamPubWeb.TimelineLive do
     end
   end
 
+  # Liker un post
+  @impl true
+  def handle_event("like", %{"id" => note_id}, socket) do
+    me = socket.assigns.current_user
+    state = socket.assigns.actor_state
+
+    with true <- not is_nil(me) and not is_nil(state),
+         false <- MapSet.member?(state.liked, note_id),
+         %{} = note <- find_note_by_id(state, note_id) do
+      Actor.like(me, note)
+    end
+
+    {:noreply, socket}
+  end
+
   # Mises à jour temps réel via PubSub
   @impl true
   def handle_info({:state_updated, new_state}, socket) do
@@ -96,6 +111,22 @@ defmodule BeamPubWeb.TimelineLive do
 
   def handle_info({:inbox_updated, _new_inbox}, socket) do
     {:noreply, socket}
+  end
+
+  # Helpers privés
+  defp find_note_by_id(state, note_id) do
+    (state.inbox ++ state.outbox)
+    |> Enum.find_value(fn
+      %Create{object: %{id: ^note_id} = note} -> note
+      _ -> nil
+    end)
+  end
+
+  defp likes_count(inbox, note_id) do
+    Enum.count(inbox, fn
+      %Like{object: %{id: ^note_id}} -> true
+      _ -> false
+    end)
   end
 
   defp initial(username) do
@@ -164,7 +195,7 @@ defmodule BeamPubWeb.TimelineLive do
 
         <!-- CONTENU EN 2 COLONNES -->
         <div class="max-w-5xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <!-- COLONNE PRINCIPALE (Gauche / Centre) -->
+          <!-- COLONNE PRINCIPALE -->
           <div class="lg:col-span-2 space-y-6">
             <div :if={@info_message} class="alert alert-success text-sm py-2">
               <span><%= @info_message %></span>
@@ -228,6 +259,9 @@ defmodule BeamPubWeb.TimelineLive do
               <% end %>
 
               <%= for %Create{actor: author, object: note} <- posts do %>
+                <% is_liked = MapSet.member?(@actor_state.liked, note.id) %>
+                <% received_likes = likes_count(@actor_state.inbox, note.id) %>
+
                 <div class="card bg-base-100 shadow-sm border border-base-300">
                   <div class="card-body p-4 flex-row gap-3 items-start">
                     <div class="avatar placeholder shrink-0">
@@ -238,6 +272,40 @@ defmodule BeamPubWeb.TimelineLive do
                     <div class="flex-1 min-w-0">
                       <p class="font-bold text-sm text-primary">@<%= author %></p>
                       <p class="mt-1 whitespace-pre-wrap break-words"><%= note.content %></p>
+
+                      <!-- Barre d'actions du post -->
+                      <div class="mt-3 pt-2 border-t border-base-200 flex items-center gap-4">
+                        <button
+                          type="button"
+                          phx-click="like"
+                          phx-value-id={note.id}
+                          class={[
+                            "btn btn-ghost btn-xs gap-1.5 px-2",
+                            is_liked && "text-error"
+                          ]}
+                        >
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            viewBox="0 0 24 24"
+                            fill={if is_liked, do: "currentColor", else: "none"}
+                            stroke="currentColor"
+                            stroke-width="2"
+                            class="w-4 h-4"
+                          >
+                            <path
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z"
+                            />
+                          </svg>
+                          <span>
+                            <%= if is_liked, do: "Aimé", else: "J'aime" %>
+                            <%= if @active_tab == :outbox and received_likes > 0 do %>
+                              (<%= received_likes %>)
+                            <% end %>
+                          </span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -245,7 +313,7 @@ defmodule BeamPubWeb.TimelineLive do
             </div>
           </div>
 
-          <!-- COLONNE LATÉRALE (Droite) -->
+          <!-- COLONNE LATÉRALE -->
           <div class="space-y-6">
             <!-- Suivre un utilisateur -->
             <div class="card bg-base-100 shadow-sm border border-base-300">
