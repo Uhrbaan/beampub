@@ -49,6 +49,6 @@ defmodule BeamPub.Social.Actor.Outbox do
     Directory.cast(object.attributed_to, {:inbox, like})
 
     # Add Liked object to the liked list of the current actor.
-    %{state | liked: [object.id | state.liked]}
+    %{state | liked: MapSet.put(state.liked, object.id)}
   end
 end

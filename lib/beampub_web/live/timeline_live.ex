@@ -24,8 +24,6 @@ defmodule BeamPubWeb.TimelineLive do
     if username == "" do
       {:noreply, socket}
     else
-      ensure_actor_started(username)
-
       if connected?(socket) do
         Phoenix.PubSub.subscribe(BeamPub.PubSub, "timeline:#{username}")
       end
@@ -78,7 +76,6 @@ defmodule BeamPubWeb.TimelineLive do
     target = raw_target |> String.trim() |> String.downcase()
 
     if me && target != "" && target != me do
-      ensure_actor_started(target)
       Actor.follow(me, target)
 
       {:noreply,
@@ -99,14 +96,6 @@ defmodule BeamPubWeb.TimelineLive do
 
   def handle_info({:inbox_updated, _new_inbox}, socket) do
     {:noreply, socket}
-  end
-
-  # Helper privé pour démarrer un acteur sans le lier à l'onglet
-  defp ensure_actor_started(username) do
-    case GenServer.start(Actor, username, name: Actor.via(username)) do
-      {:ok, pid} -> {:ok, pid}
-      {:error, {:already_started, pid}} -> {:ok, pid}
-    end
   end
 
   defp initial(username) do
