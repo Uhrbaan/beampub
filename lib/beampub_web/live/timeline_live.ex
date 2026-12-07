@@ -2,7 +2,7 @@ defmodule BeamPubWeb.TimelineLive do
   use BeamPubWeb, :live_view
 
   alias BeamPub.Social.Actor
-  alias BeamPub.ActivityPub.Activities.{Create, Like}
+  alias BeamPub.ActivityPub.Activities.{Announce, Create, Like}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -103,6 +103,23 @@ defmodule BeamPubWeb.TimelineLive do
     {:noreply, socket}
   end
 
+  # Republier (Announce) un post à ses followers
+  @impl true
+  def handle_event("announce", %{"id" => note_id}, socket) do
+    me = socket.assigns.current_user
+    state = socket.assigns.actor_state
+
+    with true <- not is_nil(me) and not is_nil(state),
+         false <- MapSet.member?(state.announced, note_id),
+         %{} = note <- find_note_by_id(state, note_id) do
+      Actor.announce(me, note)
+
+      {:noreply, assign(socket, info_message: "Post republié à tes abonnés !")}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
   # Mises à jour temps réel via PubSub
   @impl true
   def handle_info({:state_updated, new_state}, socket) do
@@ -118,8 +135,17 @@ defmodule BeamPubWeb.TimelineLive do
     (state.inbox ++ state.outbox)
     |> Enum.find_value(fn
       %Create{object: %{id: ^note_id} = note} -> note
+      %Announce{object: %{id: ^note_id} = note} -> note
       _ -> nil
     end)
+  end
+
+  defp extract_post(%Create{actor: author, object: note}) do
+    {nil, author, note}
+  end
+
+  defp extract_post(%Announce{actor: booster, object: note}) do
+    {booster, note.attributed_to, note}
   end
 
   defp likes_count(inbox, note_id) do
@@ -245,7 +271,7 @@ defmodule BeamPubWeb.TimelineLive do
 
             <!-- Liste des messages -->
             <% items = if @active_tab == :inbox, do: @actor_state.inbox, else: @actor_state.outbox %>
-            <% posts = Enum.filter(items, &match?(%Create{}, &1)) %>
+            <% posts = Enum.filter(items, &(match?(%Create{}, &1) or match?(%Announce{}, &1))) %>
 
             <div class="space-y-3">
               <%= if posts == [] do %>
@@ -253,58 +279,114 @@ defmodule BeamPubWeb.TimelineLive do
                   <%= if @active_tab == :inbox do %>
                     Aucun message reçu. Suis quelqu'un dans la colonne de droite !
                   <% else %>
-                    Tu n'as encore rien publié.
+                    Tu n'as encore rien publié ni republié.
                   <% end %>
                 </div>
               <% end %>
 
-              <%= for %Create{actor: author, object: note} <- posts do %>
+              <%= for activity <- posts do %>
+                <% {booster, author, note} = extract_post(activity) %>
                 <% is_liked = MapSet.member?(@actor_state.liked, note.id) %>
+                <% is_announced = MapSet.member?(@actor_state.announced, note.id) %>
                 <% received_likes = likes_count(@actor_state.inbox, note.id) %>
 
                 <div class="card bg-base-100 shadow-sm border border-base-300">
-                  <div class="card-body p-4 flex-row gap-3 items-start">
-                    <div class="avatar placeholder shrink-0">
-                      <div class="bg-neutral text-neutral-content rounded-full w-9">
-                        <span class="text-xs font-bold"><%= initial(author) %></span>
-                      </div>
+                  <div class="card-body p-4 space-y-2">
+                    <!-- Indicateur de republication si Announce -->
+                    <div
+                      :if={booster}
+                      class="flex items-center gap-1.5 text-xs font-medium text-success"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke-width="2"
+                        stroke="currentColor"
+                        class="w-3.5 h-3.5"
+                      >
+                        <path
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 0 0-3.7-3.7 48.678 48.678 0 0 0-7.324 0 4.006 4.006 0 0 0-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 0 0 3.7 3.7 48.656 48.656 0 0 0 7.324 0 4.006 4.006 0 0 0 3.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3-3 3"
+                        />
+                      </svg>
+                      <span>@<%= booster %> a republié</span>
                     </div>
-                    <div class="flex-1 min-w-0">
-                      <p class="font-bold text-sm text-primary">@<%= author %></p>
-                      <p class="mt-1 whitespace-pre-wrap break-words"><%= note.content %></p>
 
-                      <!-- Barre d'actions du post -->
-                      <div class="mt-3 pt-2 border-t border-base-200 flex items-center gap-4">
-                        <button
-                          type="button"
-                          phx-click="like"
-                          phx-value-id={note.id}
-                          class={[
-                            "btn btn-ghost btn-xs gap-1.5 px-2",
-                            is_liked && "text-error"
-                          ]}
-                        >
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            viewBox="0 0 24 24"
-                            fill={if is_liked, do: "currentColor", else: "none"}
-                            stroke="currentColor"
-                            stroke-width="2"
-                            class="w-4 h-4"
+                    <div class="flex gap-3 items-start">
+                      <div class="avatar placeholder shrink-0">
+                        <div class="bg-neutral text-neutral-content rounded-full w-9">
+                          <span class="text-xs font-bold"><%= initial(author) %></span>
+                        </div>
+                      </div>
+                      <div class="flex-1 min-w-0">
+                        <p class="font-bold text-sm text-primary">@<%= author %></p>
+                        <p class="mt-1 whitespace-pre-wrap break-words"><%= note.content %></p>
+
+                        <!-- Barre d'actions du post -->
+                        <div class="mt-3 pt-2 border-t border-base-200 flex items-center gap-4">
+                          <!-- Bouton Like -->
+                          <button
+                            type="button"
+                            phx-click="like"
+                            phx-value-id={note.id}
+                            class={[
+                              "btn btn-ghost btn-xs gap-1.5 px-2",
+                              is_liked && "text-error"
+                            ]}
                           >
-                            <path
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                              d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z"
-                            />
-                          </svg>
-                          <span>
-                            <%= if is_liked, do: "Aimé", else: "J'aime" %>
-                            <%= if @active_tab == :outbox and received_likes > 0 do %>
-                              (<%= received_likes %>)
-                            <% end %>
-                          </span>
-                        </button>
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              viewBox="0 0 24 24"
+                              fill={if is_liked, do: "currentColor", else: "none"}
+                              stroke="currentColor"
+                              stroke-width="2"
+                              class="w-4 h-4"
+                            >
+                              <path
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z"
+                              />
+                            </svg>
+                            <span>
+                              <%= if is_liked, do: "Aimé", else: "J'aime" %>
+                              <%= if @active_tab == :outbox and received_likes > 0 do %>
+                                (<%= received_likes %>)
+                              <% end %>
+                            </span>
+                          </button>
+
+                          <!-- Bouton Republier (Announce) -->
+                          <button
+                            type="button"
+                            phx-click="announce"
+                            phx-value-id={note.id}
+                            class={[
+                              "btn btn-ghost btn-xs gap-1.5 px-2",
+                              is_announced && "text-success"
+                            ]}
+                          >
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              fill="none"
+                              viewBox="0 0 24 24"
+                              stroke-width="2"
+                              stroke="currentColor"
+                              class="w-4 h-4"
+                            >
+                              <path
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 0 0-3.7-3.7 48.678 48.678 0 0 0-7.324 0 4.006 4.006 0 0 0-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 0 0 3.7 3.7 48.656 48.656 0 0 0 7.324 0 4.006 4.006 0 0 0 3.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3-3 3"
+                              />
+                            </svg>
+                            <span>
+                              <%= if is_announced, do: "Republié", else: "Republier" %>
+                            </span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
