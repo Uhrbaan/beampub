@@ -6,11 +6,16 @@ defmodule BeamPubWeb.TimelineLive do
 
   @impl true
   def mount(_params, _session, socket) do
+    if connected?(socket) do
+      Phoenix.PubSub.subscribe(BeamPub.PubSub, "directory")
+    end
+
     {:ok,
      assign(socket,
        current_user: nil,
        actor_state: nil,
        active_tab: :inbox,
+       active_users: list_active_users(),
        form_version: 0,
        info_message: nil
      )}
@@ -29,11 +34,14 @@ defmodule BeamPubWeb.TimelineLive do
       end
 
       state = Actor.get_state(username)
+      users = list_active_users()
+      Phoenix.PubSub.broadcast(BeamPub.PubSub, "directory", {:directory_updated, users})
 
       {:noreply,
        assign(socket,
          current_user: username,
          actor_state: state,
+         active_users: users,
          active_tab: :inbox,
          info_message: nil
        )}
@@ -130,6 +138,10 @@ defmodule BeamPubWeb.TimelineLive do
     {:noreply, socket}
   end
 
+  def handle_info({:directory_updated, users}, socket) do
+    {:noreply, assign(socket, active_users: users)}
+  end
+
   # Helpers privés
   defp find_note_by_id(state, note_id) do
     (state.inbox ++ state.outbox)
@@ -157,6 +169,12 @@ defmodule BeamPubWeb.TimelineLive do
 
   defp initial(username) do
     username |> String.first() |> String.upcase()
+  end
+
+  defp list_active_users do
+    BeamPub.ActorRegistry
+    |> Registry.select([{{:"$1", :_, :_}, [], [:"$1"]}])
+    |> Enum.sort()
   end
 
   @impl true
@@ -411,6 +429,49 @@ defmodule BeamPubWeb.TimelineLive do
                   />
                   <button type="submit" class="btn btn-neutral btn-sm">Suivre</button>
                 </form>
+              </div>
+            </div>
+
+            <!-- Annuaire des utilisateurs actifs -->
+            <div class="card bg-base-100 shadow-sm border border-base-300">
+              <div class="card-body p-5 space-y-3">
+                <div class="flex items-center justify-between">
+                  <h2 class="font-bold text-base">Utilisateurs actifs</h2>
+                  <span class="badge badge-ghost badge-sm">
+                    <%= length(@active_users) %>
+                  </span>
+                </div>
+
+                <% other_users = Enum.reject(@active_users, &(&1 == @current_user)) %>
+
+                <%= if other_users == [] do %>
+                  <p class="text-xs opacity-60">Aucun autre compte actif pour l'instant.</p>
+                <% else %>
+                  <div class="divide-y divide-base-200">
+                    <div
+                      :for={user <- other_users}
+                      class="py-2 flex items-center justify-between gap-2"
+                    >
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2 h-2 rounded-full bg-success shrink-0"></span>
+                        <span class="text-sm font-medium truncate">@<%= user %></span>
+                      </div>
+
+                      <%= if MapSet.member?(@actor_state.following, user) do %>
+                        <span class="badge badge-ghost badge-xs">Suivi</span>
+                      <% else %>
+                        <button
+                          type="button"
+                          phx-click="follow"
+                          phx-value-target={user}
+                          class="btn btn-xs btn-outline btn-primary"
+                        >
+                          Suivre
+                        </button>
+                      <% end %>
+                    </div>
+                  </div>
+                <% end %>
               </div>
             </div>
 
