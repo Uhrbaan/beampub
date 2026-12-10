@@ -187,7 +187,7 @@ defmodule BeamPubWeb.TimelineLive do
           <div class="card w-full max-w-md bg-base-100 shadow-xl border border-base-300">
             <div class="card-body space-y-4">
               <div class="text-center space-y-1">
-                <h1 class="text-3xl font-extrabold text-primary">BeamPub</h1>
+                <h1 class="text-3xl font-extrabold text-primary">Elixir-Chat</h1>
                 <p class="text-sm opacity-70">
                   Entre ton pseudo pour ouvrir une session sur cette fenêtre.
                 </p>
@@ -208,7 +208,7 @@ defmodule BeamPubWeb.TimelineLive do
                   />
                 </label>
                 <button type="submit" class="btn btn-primary w-full">
-                  Entrer dans BeamPub
+                  Entrer dans Elixir-Chat
                 </button>
               </form>
             </div>
@@ -218,7 +218,7 @@ defmodule BeamPubWeb.TimelineLive do
         <!-- BARRE SUPÉRIEURE -->
         <div class="navbar bg-base-100 border-b border-base-300 px-6 sticky top-0 z-10">
           <div class="flex-1 gap-3">
-            <span class="text-xl font-extrabold text-primary">BeamPub</span>
+            <span class="text-xl font-extrabold text-primary">Elixir-Chat</span>
             <span class="badge badge-success badge-outline badge-sm">Connecté</span>
           </div>
           <div class="flex-none gap-3 items-center">
