@@ -173,7 +173,7 @@ defmodule BeamPubWeb.TimelineLive do
 
   defp list_active_users do
     BeamPub.ActorRegistry
-    |> Registry.select([{{:"$1", :_, :_}, [], [:"$1"]}])
+    |> Horde.Registry.select([{{:"$1", :_, :_}, [], [:"$1"]}])
     |> Enum.sort()
   end
 

@@ -14,7 +14,7 @@ defmodule BeamPub.Application do
       # Start a worker by calling: BeamPub.Worker.start_link(arg)
       # {BeamPub.Worker, arg},
       # load the registry, which is responsible to give the pid of other processes / actors
-      {Registry, keys: :unique, name: BeamPub.ActorRegistry},
+      {Horde.Registry, keys: :unique, name: BeamPub.ActorRegistry, members: :auto},
       # Load the supervisor, which keeps processes alive.
       BeamPub.Social.Supervisor,
       # Start to serve requests, typically the last entry

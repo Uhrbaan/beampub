@@ -1,7 +1,8 @@
 defmodule BeamPub.Social.Supervisor do
-  use DynamicSupervisor
+  use Horde.DynamicSupervisor
 
   alias BeamPub.Social.Actor
+  alias Horde.DynamicSupervisor
 
   def start_link(init_arg) do
     DynamicSupervisor.start_link(__MODULE__, init_arg, name: __MODULE__)
@@ -9,7 +10,7 @@ defmodule BeamPub.Social.Supervisor do
 
   @impl true
   def init(_init_arg) do
-    DynamicSupervisor.init(strategy: :one_for_one)
+    DynamicSupervisor.init(strategy: :one_for_one, members: :auto)
   end
 
   def start_actor(username) do

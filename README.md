@@ -159,3 +159,22 @@ iex(6)> Actor.like("alice", note)
 📥 [INBOX -> bob] Activité reçue : BeamPub.ActivityPub.Activities.Like
 alice liked bob's note: note-14
 ```
+
+## Running on multiple nodes
+This project uses Horde to share a single Registry between multiple nodes. 
+To try it out, you can run the following in two different terminals:
+
+```sh
+# Terminal 1
+PORT=4000 iex --name node1@127.0.0.1 --cookie secret -S mix phx.server
+
+# Terminal 2
+PORT=4001 iex --name node2@127.0.0.1 --cookie secret -S mix phx.server```
+
+Then, you need to connect the two instances or they won't be able to communicate. 
+In terminal one, do: 
+```exs
+iex(node1@<host>)> Node.connect(:"node2@<host>") 
+```
+
+Replace `<host>` with the correct hostname.

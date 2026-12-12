@@ -2,7 +2,7 @@ defmodule BeamPub.Social.Directory do
   alias BeamPub.Social.{Supervisor}
 
   def ensure_started(username) when is_binary(username) do
-    case Registry.lookup(BeamPub.ActorRegistry, username) do
+    case Horde.Registry.lookup(BeamPub.ActorRegistry, username) do
       [{pid, _}] ->
         {:ok, pid}
 

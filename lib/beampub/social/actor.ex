@@ -24,7 +24,7 @@ defmodule BeamPub.Social.Actor do
 
   # a function that checks up the registry entry based ont he username
   def via(username) do
-    {:via, Registry, {BeamPub.ActorRegistry, username}}
+    {:via, Horde.Registry, {BeamPub.ActorRegistry, username}}
   end
 
   def start_link(username) when is_binary(username) do
