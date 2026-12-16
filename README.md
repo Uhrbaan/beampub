@@ -1,180 +1,77 @@
-# 🪐 BeamPub
+# BeamPub
 
-**BeamPub** is a minimalist, federated micro-social network built in Elixir on top of the BEAM (OTP) and Phoenix LiveView. Designed to interoperate with the Fediverse (Mastodon, Pleroma, etc.) via a core subset of the **W3C ActivityPub** specification, it models users and remote instances as lightweight, concurrent Erlang processes (`GenServer`).
+**BeamPub** is a minimal micro-blogging app (a small ActivityPub-inspired social network) built with Elixir and Phoenix LiveView. Each user is an Erlang process (`GenServer`); the UI is a single real-time LiveView (branded *Elixir-Chat* in the browser).
 
-## 🏗️ Project Architecture & Structure
+The app currently federates **internally**: instances connect to each other over distributed Erlang, so users on different nodes can follow each other and exchange posts. Outbound HTTP federation with Mastodon/Pleroma is not implemented yet.
 
-BeamPub strictly separates **pure OTP domain logic** (`lib/beampub/`) from the **HTTP/WebSocket web layer** (`lib/beampub_web/`).
+## Requirements
 
-```text
-.
-├── assets/                     # Frontend Tailwind CSS & Phoenix LiveView JS glue
-├── config/                     # Environment configurations (dev, test, prod, runtime)
-├── priv/                       # Static assets (images, favicons, compiled CSS/JS)
-├── test/                       # Unit and integration tests
-└── lib/
-    ├── beampub/                # 🧠 CORE DOMAIN (Pure Elixir & OTP, zero HTTP/HTML dependencies)
-    │   ├── application.ex      # Root supervision tree (PubSub, Registry, DynamicSupervisor, Endpoint)
-    │   ├── social/             # Actor-model social engine
-    │   │   ├── actor.ex        # GenServer representing a local user's state & mailbox
-    │   │   ├── actor/
-    │   │   │   ├── inbox.ex    # Pure state transitions for incoming activities (Create, Follow, Accept)
-    │   │   │   └── outbox.ex   # Pure state transitions for outgoing user actions (publish, follow)
-    │   │   ├── directory.ex    # Polymorphic router (resolves local users vs. remote server proxies)
-    │   │   ├── remote.ex       # Proxy GenServer batching outbound federation per domain (Shared Inbox)
-    │   │   └── supervisor.ex   # DynamicSupervisor managing Actor & Remote process lifecycles
-    │   └── activitypub/        # W3C ActivityPub & ActivityStreams 2.0 protocol layer
-    │       ├── activities/     # Structs for Activity wrappers (Create, Follow, Accept, Like, Announce)
-    │       ├── objects/        # Structs for content objects (Note)
-    │       ├── serializer.ex   # Translates JSON-LD <-> Elixir Structs
-    │       ├── signatures.ex   # HTTP Signatures (RSA key generation, signing, verification)
-    │       └── client.ex       # Outbound HTTP client for delivering activities to remote inboxes
-    │
-    └── beampub_web/            # 🌐 WEB & UI LAYER (Phoenix & LiveView)
-        ├── endpoint.ex         # HTTP/WebSocket entry point (Bandit)
-        ├── router.ex           # Maps URLs to LiveViews (UI) and Controllers (ActivityPub JSON)
-        ├── live/               # Real-time LiveView UI modules (e.g., TimelineLive)
-        ├── controllers/        # REST/JSON endpoints for federation (/inbox, /users/:id, webfinger)
-        └── components/         # Reusable HEEx templates & Tailwind UI components
-```
+- Elixir 1.17+ and Erlang/OTP 26+
+- *(multi-node only)* a shared Erlang cookie and reachable node names
 
-## 🔄 How Data Flows
+## Getting started
 
-BeamPub handles two types of traffic seamlessly inside the same BEAM VM:
-
-1. **Real-Time Browser UI (Phoenix LiveView):**
-* Each connected browser tab runs as a stateful LiveView process.
-* User actions (posting a note, following someone) call the `BeamPub.Social.Actor` API directly.
-* When an `Actor` receives a new activity in its `Inbox`, it broadcasts over `Phoenix.PubSub`, pushing live HTML diffs over WebSockets to connected browsers.
-
-
-2. **Fediverse Interoperability (ActivityPub):**
-* **Inbound:** External servers (like Mastodon) send signed JSON-LD payloads to `POST /users/:username/inbox`. A Phoenix Controller verifies the signature, deserializes the JSON into an Elixir struct (`%Create{}`, `%Follow{}`, etc.), and casts it to the target `Actor` GenServer.
-* **Outbound:** `Social.Directory` routes deliveries transparently. Local handles resolve to local `Actor` PIDs, while remote handles (`@user@mastodon.social`) resolve to a domain-level `Remote` proxy GenServer that deduplicates and delivers JSON-LD payloads via HTTP `POST`.
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-* **Elixir** 1.15+ & **Erlang/OTP** 26+
-* *(Optional, for live federation testing)* **[ngrok](https://ngrok.com/)** or a public HTTPS domain
-
-### Installation & Running Locally
-
-1. **Install dependencies and build assets:**
 ```bash
-mix setup
+mix setup          # fetch deps, install & build assets
+mix phx.server     # or: iex -S mix phx.server
 ```
 
+Open <http://localhost:4000>, pick a username (e.g. `alice`) and start posting.
 
-2. **Start the Phoenix server:**
+### Run several nodes
+
+State (actors, follows, posts) is shared through [Horde](https://hex.pm/packages/horde), so one logical app can run on several nodes. All nodes must use the **same cookie**:
+
 ```bash
-mix phx.server
+# Terminal 1
+PORT=4000 iex --name node1@127.0.0.1 --cookie secret -S mix phx.server
+
+# Terminal 2
+PORT=4001 iex --name node2@127.0.0.1 --cookie secret -S mix phx.server
 ```
 
+The nodes do not connect automatically — link them once from either node:
 
-Or start it inside an interactive Elixir shell (`iex`) to inspect processes directly:
-```bash
-iex -S mix phx.server
+```elixir
+Node.connect(:"node2@127.0.0.1")   # use the other node's name here
 ```
 
+Replace the host part with the actual hostname/DNS name when running on different machines (e.g. Docker containers). Use `Node.list/0` to confirm they are connected. Users created on any node become visible to all of them (`alice` on node 1 can follow `bob` on node 2).
 
-3. **Open the app:**
-Visit [`http://localhost:4000`](http://localhost:4000) in your browser.
-
-### Testing Federation Locally (with ngrok)
-
-ActivityPub servers require `https://` to communicate:
-
-1. Expose your local port 4000:
-```bash
-ngrok http 4000
-```
-
-
-2. Start Phoenix with your ngrok host configured:
-```bash
-PHX_HOST=your-subdomain.ngrok-free.app iex -S mix phx.server
-```
-
-## 🧪 Running Tests
+## Testing
 
 ```bash
 mix test
 ```
 
---- 
+## Scripted example (IEx)
 
-Right now to test the program out, first run the web server: 
+With the server running, open `iex -S mix phx.server` and drive the domain directly:
 
-```sh 
-iex -S mix phx.server
+```elixir
+alias BeamPub.Social.Actor
+alias BeamPub.ActivityPub.Activities.Create
+
+Actor.follow("alice", "bob") # bob accepts automatically
+Actor.publish("bob", "Testing likes!")
+
+[%Create{object: note} | _] = Actor.get_inbox("alice")
+Actor.like("alice", note)
 ```
 
-and then inside of the iex env, you can start two actors manually and send messages between them (notice that the actor that displays on the website is alice):
+## Project layout
 
-```ex
-iex(1)> alias BeamPub.Social.Actor
-BeamPub.Social.Actor
-iex(2)> alias BeamPub.ActivityPub.Activities.Create
-BeamPub.ActivityPub.Activities.Create
-iex(3)> Actor.follow("alice", "bob")
-:ok
-📤 [alice -> OUTBOX] Action : {:follow, "bob"}
-📥 [INBOX -> bob] Activité reçue : BeamPub.ActivityPub.Activities.Follow
-bob received follow request from alice.
-📥 [INBOX -> alice] Activité reçue : BeamPub.ActivityPub.Activities.Accept
-alice's follow request to bob was accepted.
-iex(4)> Actor.publish("bob", "Testing likes!")
-📤 [bob -> OUTBOX] Action : {:publish, "Testing likes!"}
-:ok
-bob posts Testing likes! to its followers
-📥 [INBOX -> alice] Activité reçue : BeamPub.ActivityPub.Activities.Create
-iex(5)> [%Create{object: note} | _] = Actor.get_inbox("alice")
-[
-  %BeamPub.ActivityPub.Activities.Create{
-    id: "activity-78",
-    actor: "bob",
-    object: %BeamPub.ActivityPub.Objects.Note{
-      id: "note-14",
-      attributed_to: "bob",
-      content: "Testing likes!",
-      published: ~U[2026-12-01 15:22:53.772739Z],
-      likes: 0
-    }
-  },
-  %BeamPub.ActivityPub.Activities.Accept{
-    id: "accept-73",
-    actor: "bob",
-    object: %BeamPub.ActivityPub.Activities.Follow{
-      id: "follow-9",
-      actor: "alice",
-      object: "bob"
-    }
-  }
-]
-iex(6)> Actor.like("alice", note)
-:ok
-📤 [alice -> OUTBOX] Action : {:like, %BeamPub.ActivityPub.Objects.Note{id: "note-14", attributed_to: "bob", content: "Testing likes!", published: ~U[2026-12-01 15:22:53.772739Z], likes: 0}}
-📥 [INBOX -> bob] Activité reçue : BeamPub.ActivityPub.Activities.Like
-alice liked bob's note: note-14
+```
+lib/
+├── beampub/            # domain: pure OTP, no HTTP/HTML
+│   ├── application.ex  # supervision tree (PubSub, Horde registry, supervisor, endpoint)
+│   ├── social/         # actor GenServers, directory router, Horde supervisor
+│   │   └── actor/      # inbox & outbox state transitions
+│   └── activitypub/    # activity/object structs (Note, Create, Follow, Accept, Like, Announce)
+└── beampub_web/        # Phoenix layer: endpoint, router, TimelineLive, components
 ```
 
-## Running on multiple nodes
-This project uses Horde to share a single Registry between multiple nodes. 
-To try it out, you can run the following in two different terminals:
+- **Live UI** — a browser action calls an `Actor` (via `BeamPub.Social.Directory`); state changes are broadcast over `Phoenix.PubSub` to connected LiveViews.
+- **Routing** — `Directory` resolves a username to its actor PID through the cluster-wide `Horde.Registry`, starting it on demand. That lookup is what lets users on different nodes talk to each other.
 
-```sh
-# Terminal 1
-PORT=4000 iex --name node1@127.0.0.1 --cookie secret -S mix phx.server
-
-# Terminal 2
-PORT=4001 iex --name node2@127.0.0.1 --cookie secret -S mix phx.server```
-
-Then, you need to connect the two instances or they won't be able to communicate. 
-In terminal one, do: 
-```exs
-iex(node1@<host>)> Node.connect(:"node2@<host>") 
-```
-
-Replace `<host>` with the correct hostname.
+State is kept **in memory**: restarting a node loses the actors it owns.
