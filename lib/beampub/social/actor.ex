@@ -8,7 +8,7 @@ defmodule BeamPub.Social.Actor do
   use GenServer
 
   alias BeamPub.Social.Actor.{Inbox, Outbox}
-  alias BeamPub.Social.{Actor, Directory}
+  alias BeamPub.Social.Directory
 
   defstruct [
     :username,

@@ -7,12 +7,6 @@ config :beampub, BeamPubWeb.Endpoint,
   secret_key_base: "Y+Yfg7YK6s0nlX0mZrk/jMW9JviFZ6Jqwe7DTEhvUDbEJ9iY76bXTIhst1nKjcCu",
   server: false
 
-# In test we don't send emails
-config :beampub, BeamPub.Mailer, adapter: Swoosh.Adapters.Test
-
-# Disable swoosh api client as it is only required for production adapters
-config :swoosh, :api_client, false
-
 # Print only warnings and errors during test
 config :logger, level: :warning
 

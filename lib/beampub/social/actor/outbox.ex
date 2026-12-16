@@ -1,7 +1,7 @@
 defmodule BeamPub.Social.Actor.Outbox do
   alias BeamPub.ActivityPub.Activities.{Announce, Create, Follow, Like}
   alias BeamPub.ActivityPub.Objects.Note
-  alias BeamPub.Social.{Actor, Directory}
+  alias BeamPub.Social.Directory
 
   def handle({:follow, target}, state) do
     activity = %Follow{
