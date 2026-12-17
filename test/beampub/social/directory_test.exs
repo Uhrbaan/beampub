@@ -28,4 +28,22 @@ defmodule BeamPub.Social.DirectoryTest do
 
     eventually(fn -> Directory.call(name, :get_state).outbox != [] end)
   end
+
+  test "supervisor restarts a crashed actor with a new PID", %{name: name} do
+    {:ok, old_pid} = Directory.ensure_started(name)
+    assert Process.alive?(old_pid)
+
+    Process.exit(old_pid, :kill)
+
+    eventually(fn ->
+      case Horde.Registry.lookup(BeamPub.ActorRegistry, name) do
+        [{new_pid, _}] -> new_pid != old_pid and Process.alive?(new_pid)
+        [] -> false
+      end
+    end)
+
+    [{new_pid, _}] = Horde.Registry.lookup(BeamPub.ActorRegistry, name)
+    assert new_pid != old_pid
+    assert Process.alive?(new_pid)
+  end
 end
